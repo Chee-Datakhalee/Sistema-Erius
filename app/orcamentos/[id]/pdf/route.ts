@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server"; 
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { db } from "@/lib/supabase";
 import { brl, dataBR } from "@/lib/format";
