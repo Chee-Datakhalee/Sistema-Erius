@@ -9,7 +9,6 @@ import { carregar, pagoPorPedido, statusPedido, cobrado } from "@/lib/data";
 import { brl, dataBR, hoje, mesAtual, mesDe, mesLongo, num } from "@/lib/format";
 import { SERVICOS, FORMAS } from "@/lib/constants";
 import { criarPedido, registrarPagamento, excluirPedido, excluirPagamento, atualizarPedido, atualizarPagamento } from "../actions";
-import { Valor } from "@/components/Privacidade";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +27,8 @@ export default async function Clientes({ searchParams }: { searchParams: { mes?:
   const nomes = [...new Set(b.pedidos.map((p) => p.cliente))].sort();
 
   // primeira compra de cada cliente (por nome, no histórico inteiro) → marca "Novo"
-  const primeiraCompra = new Map<string, string>();
-  [...b.pedidos].sort((a, c) => a.data.localeCompare(c.data) || a.id.localeCompare(c.id)).forEach((p) => {
+  const primeiraCompra = new Map<string, number>();
+  [...b.pedidos].sort((a, c) => a.data.localeCompare(c.data) || a.id - c.id).forEach((p) => {
     const chave = p.cliente.trim().toLowerCase();
     if (!primeiraCompra.has(chave)) primeiraCompra.set(chave, p.id);
   });
@@ -83,7 +82,7 @@ export default async function Clientes({ searchParams }: { searchParams: { mes?:
               <select id="forma_pagto" name="forma_pagto" className="campo">{FORMAS.map((f) => <option key={f}>{f}</option>)}</select>
             </div>
             <label className="flex items-end gap-2 pb-2 text-sm">
-              <input type="checkbox" name="prioridade" className="h-4 w-4 accent-verde" /> Prioridade 48h (+<Valor>{brl(b.config.adicional_prioridade)}</Valor>)
+              <input type="checkbox" name="prioridade" className="h-4 w-4 accent-verde" /> Prioridade 48h (+{brl(b.config.adicional_prioridade)})
             </label>
             <div className="col-span-2 md:col-span-3 xl:col-span-4">
               <label className="rotulo" htmlFor="observacoes">Observações</label>
@@ -100,7 +99,7 @@ export default async function Clientes({ searchParams }: { searchParams: { mes?:
 
         <details className="painel overflow-x-auto p-5">
           <summary className="titulo cursor-pointer">
-            Ver todos os pedidos do mês <span className="text-sm font-normal text-mute">({doMes.length} pedidos · <Valor>{brl(doMes.reduce((s, p) => s + p.valor_total, 0))}</Valor>)</span>
+            Ver todos os pedidos do mês <span className="text-sm font-normal text-mute">({doMes.length} pedidos · {brl(doMes.reduce((s, p) => s + p.valor_total, 0))})</span>
           </summary>
           <div className="mt-4">
             <TabelaPedidos lista={doMes} pagos={pagos} b={b} />
@@ -111,7 +110,7 @@ export default async function Clientes({ searchParams }: { searchParams: { mes?:
   );
 }
 
-function TabelaPedidos({ lista, pagos, b }: { lista: Awaited<ReturnType<typeof carregar>>["pedidos"]; pagos: Map<string, number>; b: Awaited<ReturnType<typeof carregar>> }) {
+function TabelaPedidos({ lista, pagos, b }: { lista: Awaited<ReturnType<typeof carregar>>["pedidos"]; pagos: Map<number, number>; b: Awaited<ReturnType<typeof carregar>> }) {
   if (!lista.length) return <p className="text-sm text-mute">Nada por aqui.</p>;
   return (
     <table className="tabela min-w-[980px]">
@@ -137,74 +136,4 @@ function TabelaPedidos({ lista, pagos, b }: { lista: Awaited<ReturnType<typeof c
               </td>
               <td>
                 {p.servico}
-                {p.descricao && <span className="text-mute"> · {p.descricao}</span>}
-                {p.prioridade && <span className="ml-2 rounded bg-roxo/20 px-1.5 py-0.5 text-[11px] text-roxo">48h</span>}
-              </td>
-              <td className="text-right">{num(p.quantidade)}</td>
-              <td className="text-right">
-                <Valor>{brl(p.valor_total)}</Valor>
-                {p.valor_envio > 0 && <div className="text-xs text-mute">+ envio <Valor>{brl(p.valor_envio)}</Valor></div>}
-              </td>
-              <td className="text-right">
-                <Valor>{brl(pago)}</Valor>
-                {pgs.length > 0 && (
-                  <details className="text-left text-xs text-mute">
-                    <summary className="cursor-pointer text-right">{pgs.length} pgto</summary>
-                    {pgs.map((x) => (
-                      <div key={x.id} className="flex items-center justify-end gap-1">
-                        {dataBR(x.data)} <Valor>{brl(x.valor)}</Valor>
-                        <Editar titulo="Editar pagamento" action={atualizarPagamento}>
-                          <input type="hidden" name="id" value={x.id} />
-                          <Campo nome="valor" rotulo="Valor (R$)" valor={paraCampo(x.valor)} decimal />
-                          <Campo nome="data" rotulo="Data" valor={x.data} tipo="date" />
-                          <Campo nome="forma" rotulo="Forma" valor={x.forma ?? "Pix"} opcoes={FORMAS} />
-                        </Editar>
-                        <Excluir action={excluirPagamento} id={x.id} texto="Excluir este pagamento?" />
-                      </div>
-                    ))}
-                  </details>
-                )}
-              </td>
-              <td className={`text-right ${saldo > 0.005 ? "text-amarelo" : "text-mute"}`}><Valor>{brl(Math.max(0, saldo))}</Valor></td>
-              <td><span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${corStatus[st]}`}>{st}</span></td>
-              <td>
-                {saldo > 0.005 ? (
-                  <form action={registrarPagamento} className="flex gap-1.5">
-                    <input type="hidden" name="pedido_id" value={p.id} />
-                    <input name="valor" defaultValue={saldo.toFixed(2).replace(".", ",")} inputMode="decimal" className="campo w-24 py-1" aria-label="Valor recebido" />
-                    <input name="data" type="date" defaultValue={hoje()} className="campo w-[130px] py-1" aria-label="Data" />
-                    <Enviar className="botao2">Receber</Enviar>
-                  </form>
-                ) : (
-                  <span className="text-xs text-mute">Quitado</span>
-                )}
-              </td>
-              <td>
-                <div className="flex items-center">
-                  <Editar titulo="Editar pedido" action={atualizarPedido}>
-                    <input type="hidden" name="id" value={p.id} />
-                    {p.descricao?.startsWith("OS #") && (
-                      <p className="col-span-2 text-xs text-amarelo">Este pedido veio de uma OS. Prefira editar pela aba Ordens de Serviço, pra OS e pedido ficarem iguais.</p>
-                    )}
-                    <Campo nome="cliente" rotulo="Cliente" valor={p.cliente} largo />
-                    <Campo nome="servico" rotulo="Serviço" valor={p.servico} opcoes={SERVICOS} />
-                    <Campo nome="quantidade" rotulo="Quantidade" valor={p.quantidade} />
-                    <Campo nome="descricao" rotulo="Descrição" valor={p.descricao} largo />
-                    <Campo nome="valor_base" rotulo="Valor (R$)" valor={paraCampo(p.valor_base)} decimal />
-                    <Campo nome="data" rotulo="Data" valor={p.data} tipo="date" />
-                    <Campo nome="forma_pagto" rotulo="Pagamento" valor={p.forma_pagto ?? "Pix"} opcoes={FORMAS} />
-                    <label className="flex items-end gap-2 pb-2 text-sm">
-                      <input type="checkbox" name="prioridade" defaultChecked={p.prioridade} className="h-4 w-4 accent-verde" /> Prioridade 48h
-                    </label>
-                    <Campo nome="observacoes" rotulo="Observações" valor={p.observacoes} largo />
-                  </Editar>
-                  <Excluir action={excluirPedido} id={p.id} texto={`Excluir o pedido de ${p.cliente}?`} />
-                </div>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
+                {p.descricao && <span className="text-mute"> ·
