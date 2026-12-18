@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server"; 
+import { NextRequest, NextResponse } from "next/server";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { db } from "@/lib/supabase";
 import { brl, dataBR } from "@/lib/format";
@@ -132,10 +132,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const totalItens = itens.reduce((s2, i) => s2 + i.valor_total, 0);
   const valorEnvio = orc.envio ? Number(orc.valor_envio ?? 0) : 0;
   const totalGeral = totalItens + valorEnvio;
-  // Com 2 ou mais etiquetas (tamanhos diferentes) o cliente escolhe: não mostra a soma geral.
-  // Exceção: se tem envio, mostra o total, porque o frete só aparece embutido nele.
-  const qtdEtiquetas = itens.filter((i) => i.tipo === "etiqueta").length;
-  const mostrarTotal = qtdEtiquetas <= 1 || valorEnvio > 0;
+  // Regra: só 1 linha/valor → mostra o VALOR TOTAL. 2 ou mais linhas → não soma (cada linha tem seu valor).
+  const mostrarTotal = itens.length <= 1;
   if (mostrarTotal) {
     y -= mm(9);
     const totalBlocoH = mm(13);
