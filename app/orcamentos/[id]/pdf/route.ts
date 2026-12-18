@@ -132,13 +132,19 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const totalItens = itens.reduce((s2, i) => s2 + i.valor_total, 0);
   const valorEnvio = orc.envio ? Number(orc.valor_envio ?? 0) : 0;
   const totalGeral = totalItens + valorEnvio;
-  y -= mm(9);
-  const totalBlocoH = mm(13);
-  page.drawRectangle({ x: M, y: y - totalBlocoH, width: W - 2 * M, height: totalBlocoH, color: PRETO_FAIXA });
-  page.drawRectangle({ x: M, y: y - totalBlocoH, width: mm(1.6), height: totalBlocoH, color: MAGENTA });
-  drawText("VALOR TOTAL", M + mm(6), y - mm(8.3), { size: 9.5, font: bold, color: BRANCO });
-  drawText(brl(totalGeral), W - M - mm(6), y - mm(8.6), { size: 14, font: bold, color: rgb(1, 1, 1), align: "right" });
-  y -= totalBlocoH;
+  // Com 2 ou mais etiquetas (tamanhos diferentes) o cliente escolhe: não mostra a soma geral.
+  // Exceção: se tem envio, mostra o total, porque o frete só aparece embutido nele.
+  const qtdEtiquetas = itens.filter((i) => i.tipo === "etiqueta").length;
+  const mostrarTotal = qtdEtiquetas <= 1 || valorEnvio > 0;
+  if (mostrarTotal) {
+    y -= mm(9);
+    const totalBlocoH = mm(13);
+    page.drawRectangle({ x: M, y: y - totalBlocoH, width: W - 2 * M, height: totalBlocoH, color: PRETO_FAIXA });
+    page.drawRectangle({ x: M, y: y - totalBlocoH, width: mm(1.6), height: totalBlocoH, color: MAGENTA });
+    drawText("VALOR TOTAL", M + mm(6), y - mm(8.3), { size: 9.5, font: bold, color: BRANCO });
+    drawText(brl(totalGeral), W - M - mm(6), y - mm(8.6), { size: 14, font: bold, color: rgb(1, 1, 1), align: "right" });
+    y -= totalBlocoH;
+  }
 
   // ---------- Condições comerciais ----------
   y -= mm(15);
