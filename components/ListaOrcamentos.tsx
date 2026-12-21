@@ -44,7 +44,7 @@ export default function ListaOrcamentos({ orcamentos, hoje }: { orcamentos: Orc[
                 <ul className="mt-2 space-y-0.5 text-sm text-ink/80">
                   {o.itens.map((it) => (
                     <li key={it.id}>
-                      {it.tipo === "etiqueta" ? `Etiqueta ${it.tamanho}` : it.servico}
+                      {it.tipo === "etiqueta" ? `Etiqueta ${it.tamanho}` : it.tipo === "banner" ? `Banner ${it.tamanho} cm` : it.servico}
                       {it.descricao && ` · ${it.descricao}`} · {it.quantidade} un · {brl(it.valor_total)}
                     </li>
                   ))}
