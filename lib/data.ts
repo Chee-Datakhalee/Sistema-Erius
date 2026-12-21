@@ -227,7 +227,7 @@ export async function carregarOrcamentos() {
   });
   const itensPorOrc = new Map<number, OrcamentoItem[]>();
   itensRaw.forEach((i) => {
-    if (!itensPorOrc.has(i.orcamento_id)) itensPorOrc.set(i.orcamento_id, []);
+    if (!itensPorOrc.has(i.orcamento_id)) itensPorOrc.set(i.orcamento_id, []); 
     itensPorOrc.get(i.orcamento_id)!.push(i);
   });
   return orcs.map((o) => ({ ...o, itens: itensPorOrc.get(o.id) ?? [] }));
