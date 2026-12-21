@@ -69,7 +69,7 @@ function custoOrientacao(cfg: BannerCfg, largura: number, comprimento: number): 
   // caixa de papelão: 1 por banner (preço do pacote ÷ quantidade)
   const caixa = cfg.caixa_qtd > 0 ? cfg.caixa_preco / cfg.caixa_qtd : 0;
   const L = r2(lona), B = r2(bastao), C = r2(cordinha), X = r2(caixa), T = r2(tinta), M = r2(cfg.mao_obra);
-  return { largura, comprimento, tira, lona: L, bastao: B, cordinha: C, caixa: X, tinta: T, mao_obra: M, total: r2(L + B + C + X + T + M) };
+  return { largura, comprimento, tira, lona: L, bastao: B, cordinha: C, caixa: X, tinta: T, mao_obra: M, total: r2(L + B + C + X + T + M) }; 
 }
 
 // Custo de 1 banner a×b cm. Testa os dois sentidos e fica com o mais barato. null = não cabe na tira.
