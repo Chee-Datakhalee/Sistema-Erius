@@ -4,11 +4,12 @@ import { useRouter } from "next/navigation";
 import { criarOrcamento, atualizarOrcamento } from "@/app/actions";
 import { precoSugerido, lerMedida, type PrecoTabela } from "@/lib/precos";
 import { SERVICOS } from "@/lib/constants";
+import { precoBanner, type BannerDados } from "@/lib/banner";
 
 const brl = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v || 0);
 
 type Item = {
-  tipo: "etiqueta" | "manual";
+  tipo: "etiqueta" | "manual" | "banner";
   servico: string;
   tamanho: string | null;
   quantidade: number;
@@ -20,6 +21,7 @@ type Item = {
   sugerido?: number;     // preço total sugerido pela tabela
   manualTxt?: string;    // preço total digitado por você (vazio = usa o sugerido)
   qtdTxt?: string;
+  custoTxt?: string;     // banner: resumo do custo estimado (só pra você ver)
 };
 const parseBR = (s: string) => {
   let t = String(s ?? "").trim().replace(/[R$\s]/g, "");
@@ -29,22 +31,35 @@ const parseBR = (s: string) => {
   return isFinite(x) ? x : 0;
 };
 const r2 = (v: number) => Math.round(v * 100) / 100;
+const resumoCusto = (unit: number, qtd: number) => `custo estimado ${brl(unit * (qtd || 1))}`;
 const CAIXA_ENVIO = 2; // R$ por pedido (caixa custa R$1,50 → sobra R$0,50)
 
 type Inicial = {
   id: number; cliente: string; data: string; validade_dias: number; prazo: string | null; pagamento: string | null;
   observacoes: string | null; bonificacao: string | null; producao_prioritaria: boolean;
   envio?: boolean; valor_envio?: number | null;
-  itens: { tipo: "etiqueta" | "manual"; servico: string; tamanho: string | null; quantidade: number; descricao: string | null; valor_unitario: number; valor_total: number }[];
+  itens: { tipo: "etiqueta" | "manual" | "banner"; servico: string; tamanho: string | null; quantidade: number; descricao: string | null; valor_unitario: number; valor_total: number }[];
 };
 
-export default function NovoOrcamento({ precos, inicial }: { precos: PrecoTabela[]; inicial?: Inicial }) {
+export default function NovoOrcamento({ precos, banner, inicial }: { precos: PrecoTabela[]; banner: BannerDados; inicial?: Inicial }) {
   const tamanhos = [...new Set(precos.map((p) => p.tamanho))].sort((a, b) => parseFloat(a) - parseFloat(b));
+  const tamanhosBanner = banner.precos.map((p) => p.tamanho);
   const router = useRouter();
   const editando = !!inicial;
   const [cliente, setCliente] = useState(inicial?.cliente ?? "");
   const [itens, setItens] = useState<Item[]>(() =>
     (inicial?.itens ?? []).map((it) => {
+      if (it.tipo === "banner") {
+        const tam = it.tamanho ?? "";
+        const outra = !tamanhosBanner.includes(tam);
+        const calc = tam ? precoBanner(banner, tam) : null;
+        return {
+          ...it, outra, medidaTxt: outra ? tam : "", qtdTxt: String(it.quantidade),
+          sugerido: calc ? r2(calc.unitario * it.quantidade) : 0,
+          custoTxt: calc ? resumoCusto(calc.custo.total, it.quantidade) : "",
+          manualTxt: it.valor_total.toFixed(2).replace(".", ","),
+        };
+      }
       if (it.tipo !== "etiqueta") return { ...it };
       const tam = it.tamanho ?? "";
       const outra = !tamanhos.includes(tam);
@@ -74,6 +89,18 @@ export default function NovoOrcamento({ precos, inicial }: { precos: PrecoTabela
       outra: false, medidaTxt: "", sugerido: sug, manualTxt: "", qtdTxt: String(quantidade),
     }]);
   }
+  function addBanner() {
+    const tamanho = tamanhosBanner[0] ?? "40x40";
+    const quantidade = 1;
+    const calc = precoBanner(banner, tamanho);
+    const sug = calc ? r2(calc.unitario * quantidade) : 0;
+    setItens((v) => [...v, {
+      tipo: "banner", servico: "Banners/Faixas", tamanho, quantidade, descricao: null,
+      valor_unitario: sug, valor_total: sug,
+      outra: false, medidaTxt: "", sugerido: sug, manualTxt: "", qtdTxt: String(quantidade),
+      custoTxt: calc ? resumoCusto(calc.custo.total, quantidade) : "",
+    }]);
+  }
   function addManual() {
     setItens((v) => [...v, { tipo: "manual", servico: SERVICOS[0], tamanho: null, quantidade: 1, descricao: "", valor_unitario: 0, valor_total: 0 }]);
   }
@@ -94,6 +121,18 @@ export default function NovoOrcamento({ precos, inicial }: { precos: PrecoTabela
         const manual = (it.manualTxt ?? "").trim() ? parseBR(it.manualTxt!) : null;
         it.valor_total = r2(manual ?? it.sugerido);
         it.valor_unitario = it.quantidade ? it.valor_total / it.quantidade : 0;
+      } else if (it.tipo === "banner") {
+        if (patch.qtdTxt !== undefined) it.quantidade = Math.max(0, Math.round(parseBR(patch.qtdTxt)));
+        if (it.outra) {
+          const med = lerMedida(it.medidaTxt ?? "");
+          it.tamanho = med ? med.texto : (it.medidaTxt ?? "").trim() || null;
+        }
+        const calc = it.tamanho ? precoBanner(banner, it.tamanho) : null;
+        it.sugerido = calc ? r2(calc.unitario * it.quantidade) : 0;
+        it.custoTxt = calc ? resumoCusto(calc.custo.total, it.quantidade) : "";
+        const manual = (it.manualTxt ?? "").trim() ? parseBR(it.manualTxt!) : null;
+        it.valor_total = r2(manual ?? it.sugerido);
+        it.valor_unitario = it.quantidade ? it.valor_total / it.quantidade : 0;
       } else if (it.tipo === "manual") {
         it.valor_total = it.valor_unitario * (it.quantidade || 1);
       }
@@ -111,6 +150,9 @@ export default function NovoOrcamento({ precos, inicial }: { precos: PrecoTabela
     if (!itens.length) return setErro("Adicione ao menos um item.");
     if (itens.some((i) => i.tipo === "etiqueta" && (!i.tamanho || !lerMedida(i.tamanho)))) return setErro("Informe a medida da etiqueta (ex: 5x3).");
     if (itens.some((i) => i.tipo === "etiqueta" && !i.quantidade)) return setErro("Informe a quantidade da etiqueta.");
+    if (itens.some((i) => i.tipo === "banner" && (!i.tamanho || !lerMedida(i.tamanho)))) return setErro("Informe a medida do banner (ex: 40x100).");
+    if (itens.some((i) => i.tipo === "banner" && !i.quantidade)) return setErro("Informe a quantidade do banner.");
+    if (itens.some((i) => i.tipo === "banner" && !(i.valor_total > 0))) return setErro("Banner sem preço: essa medida não cabe na tira, digite o seu preço total.");
     if (envio === "sim" && !(parseBR(envioTxt) > 0)) return setErro("Informe o valor do envio ou marque \"Não\".");
     setErro("");
     setSalvando(true);
@@ -215,6 +257,7 @@ export default function NovoOrcamento({ precos, inicial }: { precos: PrecoTabela
           <span className="text-sm font-semibold text-ink">Itens do orçamento</span>
           <div className="flex gap-2">
             <button type="button" onClick={addEtiqueta} className="botao2 py-1 text-xs">+ Etiqueta (tabela)</button>
+            <button type="button" onClick={addBanner} className="botao2 py-1 text-xs">+ Banner</button>
             <button type="button" onClick={addManual} className="botao2 py-1 text-xs">+ Item manual</button>
           </div>
         </div>
@@ -224,7 +267,63 @@ export default function NovoOrcamento({ precos, inicial }: { precos: PrecoTabela
           <ul className="divide-y divide-line">
             {itens.map((it, i) => (
               <li key={i} className="grid grid-cols-2 gap-2 p-3 md:grid-cols-6">
-                {it.tipo === "etiqueta" ? (
+                {it.tipo === "banner" ? (
+                  <>
+                    <div>
+                      <label className="rotulo">Medida (largura x altura)</label>
+                      <select
+                        className="campo"
+                        value={it.outra ? "__outra" : it.tamanho ?? ""}
+                        onChange={(e) =>
+                          e.target.value === "__outra"
+                            ? atualizar(i, { outra: true, medidaTxt: "" })
+                            : atualizar(i, { outra: false, tamanho: e.target.value })
+                        }
+                      >
+                        {tamanhosBanner.map((t) => <option key={t} value={t}>{t} cm</option>)}
+                        <option value="__outra">Outra medida…</option>
+                      </select>
+                      {it.outra && (
+                        <input
+                          className="campo mt-1.5"
+                          autoFocus
+                          value={it.medidaTxt ?? ""}
+                          onChange={(e) => atualizar(i, { medidaTxt: e.target.value })}
+                          placeholder="Ex: 50x120"
+                        />
+                      )}
+                    </div>
+                    <div>
+                      <label className="rotulo">Quantidade</label>
+                      <input className="campo" inputMode="numeric" value={it.qtdTxt ?? String(it.quantidade)} onChange={(e) => atualizar(i, { qtdTxt: e.target.value })} />
+                    </div>
+                    <div className="col-span-2">
+                      <label className="rotulo">Descrição (opcional)</label>
+                      <input className="campo" value={it.descricao ?? ""} onChange={(e) => atualizar(i, { descricao: e.target.value })} placeholder="Ex: lona com bastão e cordinha" />
+                    </div>
+                    <div>
+                      <label className="rotulo">Seu preço total (R$)</label>
+                      <input
+                        className="campo"
+                        inputMode="decimal"
+                        value={it.manualTxt ?? ""}
+                        onChange={(e) => atualizar(i, { manualTxt: e.target.value })}
+                        placeholder={(it.sugerido ?? 0).toFixed(2).replace(".", ",")}
+                      />
+                      <div className="mt-1 text-[11px] text-mute">
+                        {it.sugerido ? (
+                          <>
+                            Sugerido: {brl(it.sugerido)}
+                            {(it.manualTxt ?? "").trim() && (
+                              <button type="button" onClick={() => atualizar(i, { manualTxt: "" })} className="ml-1 text-ciano underline">usar</button>
+                            )}
+                            {it.custoTxt && <span className="block">{it.custoTxt}</span>}
+                          </>
+                        ) : it.outra && !lerMedida(it.medidaTxt ?? "") ? "Digite a medida (ex: 50x120)" : "Não cabe na tira de 60 cm: digite o preço"}
+                      </div>
+                    </div>
+                  </>
+                ) : it.tipo === "etiqueta" ? (
                   <>
                     <div>
                       <label className="rotulo">Medida</label>
@@ -313,7 +412,7 @@ export default function NovoOrcamento({ precos, inicial }: { precos: PrecoTabela
                 <div className="flex items-end justify-between gap-2">
                   <span className="font-display font-semibold text-ciano">
                     {brl(it.valor_total)}
-                    {it.tipo === "etiqueta" && it.quantidade > 0 && (
+                    {(it.tipo === "etiqueta" || it.tipo === "banner") && it.quantidade > 0 && (
                       <span className="block text-[11px] font-normal text-mute">{brl(it.valor_unitario)}/un</span>
                     )}
                   </span>
