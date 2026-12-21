@@ -85,7 +85,10 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   drawText(`${orc.validade_dias} dias`, W - M, y - mm(6.5), { size: 11, font: bold, color: PRETO, align: "right" });
 
   y -= mm(17);
-  drawText("Apresentamos abaixo os valores para produção de etiquetas adesivas conforme solicitado.", M, y, { size: 9.5, color: CINZA });
+  const temEtiquetaIntro = itens.some((i) => i.tipo === "etiqueta");
+  const temBannerIntro = itens.some((i) => i.tipo === "banner");
+  const produto = temBannerIntro && !temEtiquetaIntro ? "banners em lona" : temBannerIntro ? "etiquetas adesivas e banners em lona" : "etiquetas adesivas";
+  drawText(`Apresentamos abaixo os valores para produção de ${produto} conforme solicitado.`, M, y, { size: 9.5, color: CINZA });
   y -= mm(11);
 
   // ---------- Bloco "ETIQUETAS ADESIVAS" — faixa preta com barra magenta lateral ----------
@@ -104,6 +107,18 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     y -= mm(8);
   }
 
+  // ---------- Bloco "BANNERS EM LONA" ----------
+  if (itens.some((i) => i.tipo === "banner")) {
+    const blocoH = mm(9);
+    page.drawRectangle({ x: M, y: y - blocoH, width: W - 2 * M, height: blocoH, color: PRETO_FAIXA });
+    page.drawRectangle({ x: M, y: y - blocoH, width: mm(1.6), height: blocoH, color: CIANO });
+    drawText("BANNERS EM LONA", M + mm(6), y - mm(6.3), { size: 10.5, font: bold, color: BRANCO });
+    y -= blocoH;
+    y -= mm(6);
+    drawText("Impressão digital em lona  ·  Acompanha bastão, ponteiras e cordinha", M, y, { size: 8, color: CINZA });
+    y -= mm(8);
+  }
+
   // ---------- Tabela ITEM | TAMANHO | QTD | UNITÁRIO | VALOR ----------
   const colItem = M, colTam = M + mm(78), colQtd = M + mm(108), colUni = M + mm(138), colVal = W - M;
   drawText("ITEM", colItem, y, { size: 8, font: bold, color: CINZA });
@@ -117,7 +132,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   for (let i = 0; i < itens.length; i++) {
     const it = itens[i];
     y -= mm(9);
-    const nomeItem = it.tipo === "etiqueta" ? (it.descricao ? `Adesivo ${it.descricao}` : "Adesivo") : (it.descricao ?? it.servico);
+    const nomeItem = it.tipo === "etiqueta" ? (it.descricao ? `Adesivo ${it.descricao}` : "Adesivo") : it.tipo === "banner" ? (it.descricao ? `Banner ${it.descricao}` : "Banner") : (it.descricao ?? it.servico);
     drawText(nomeItem, colItem, y, { size: 9.5, font: bold, color: PRETO });
     drawText(it.tamanho ? `${it.tamanho} cm` : "—", colTam, y, { size: 9.5, color: CINZA });
     drawText(`${it.quantidade} un`, colQtd, y, { size: 9.5, color: CINZA });
