@@ -3,18 +3,20 @@ import Excluir from "@/components/Excluir";
 import Enviar from "@/components/Enviar";
 import FormReset from "@/components/FormReset";
 import Calculadora from "@/components/Calculadora";
-import { carregar, carregarPrecos } from "@/lib/data";
+import { carregar, carregarPrecos, carregarBanner } from "@/lib/data";
+import { precoBanner } from "@/lib/banner";
 import { carregarEnvelopes } from "@/lib/assessor";
 import { brl } from "@/lib/format";
 import { CATEGORIAS_GASTO } from "@/lib/constants";
-import { salvarConfig, criarFixa, alternarFixa, excluirFixa, salvarPreco, salvarAssessor, atualizarFixa } from "../actions";
+import { salvarConfig, criarFixa, alternarFixa, excluirFixa, salvarPreco, salvarAssessor, atualizarFixa, salvarBannerConfig, salvarBannerPreco, excluirBannerPreco } from "../actions";
 import Editar, { Campo } from "@/components/Editar";
 import { paraCampo } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 export default async function Config() {
-  const [b, precos, envelopes] = await Promise.all([carregar(), carregarPrecos(), carregarEnvelopes()]);
+  const [b, precos, envelopes, banner] = await Promise.all([carregar(), carregarPrecos(), carregarEnvelopes(), carregarBanner()]);
+  const bc = banner.cfg;
   const somaPct = (envelopes ?? []).reduce((t, e) => t + e.pct, 0);
   const c = b.config;
   const tamanhos = [...new Set(precos.map((p) => p.tamanho))].sort((x, y) => parseFloat(x) - parseFloat(y));
@@ -118,6 +120,65 @@ export default async function Config() {
           ) : (
             <p className="text-sm text-mute">Rode o arquivo supabase/assessor.sql no Supabase para ativar.</p>
           )}
+        </section>
+
+
+        <section className="painel p-5">
+          <h2 className="titulo mb-1">Banner</h2>
+          <p className="mb-4 text-xs text-mute">
+            Custos do banner e preços fixos das medidas do dropdown. Medida fora da tabela: o sistema calcula o custo e multiplica pelo fator.
+            O banner é feito em tira de lona: largura até {fmt(bc.tira_estreita)} cm usa a tira estreita; até {fmt(bc.tira_larga_util)} cm usa a tira larga ({fmt(bc.tira_larga)} cm).
+          </p>
+          <form action={salvarBannerConfig} className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div><label className="rotulo" htmlFor="rolo_preco">Rolo de lona (R$)</label><input id="rolo_preco" name="rolo_preco" defaultValue={fmt(bc.rolo_preco)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="rolo_metros">Metros do rolo</label><input id="rolo_metros" name="rolo_metros" defaultValue={fmt(bc.rolo_metros)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="tira_larga">Tira larga (cm)</label><input id="tira_larga" name="tira_larga" defaultValue={fmt(bc.tira_larga)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="tira_larga_util">Largura útil da tira larga (cm)</label><input id="tira_larga_util" name="tira_larga_util" defaultValue={fmt(bc.tira_larga_util)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="tira_estreita">Tira estreita (cm)</label><input id="tira_estreita" name="tira_estreita" defaultValue={fmt(bc.tira_estreita)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="kit_preco">Kit de bastões (R$)</label><input id="kit_preco" name="kit_preco" defaultValue={fmt(bc.kit_preco)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="kit_qtd">Bastões no kit</label><input id="kit_qtd" name="kit_qtd" defaultValue={String(bc.kit_qtd)} inputMode="numeric" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="bastao_cm">Tamanho do bastão (cm)</label><input id="bastao_cm" name="bastao_cm" defaultValue={fmt(bc.bastao_cm)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="cordinha_metro">Cordinha (R$ por metro)</label><input id="cordinha_metro" name="cordinha_metro" defaultValue={fmt(bc.cordinha_metro)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="caixa_preco">Pacote de caixas (R$)</label><input id="caixa_preco" name="caixa_preco" defaultValue={fmt(bc.caixa_preco)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="caixa_qtd">Caixas no pacote</label><input id="caixa_qtd" name="caixa_qtd" defaultValue={String(bc.caixa_qtd)} inputMode="numeric" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="tinta_m2">Tinta (R$ por m²)</label><input id="tinta_m2" name="tinta_m2" defaultValue={fmt(bc.tinta_m2)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="mao_obra">Mão de obra (R$ por banner)</label><input id="mao_obra" name="mao_obra" defaultValue={fmt(bc.mao_obra)} inputMode="decimal" className="campo" /></div>
+            <div><label className="rotulo" htmlFor="fator">Fator p/ outras medidas (x)</label><input id="fator" name="fator" defaultValue={fmt(bc.fator)} inputMode="decimal" className="campo" /></div>
+            <div className="col-span-2 flex items-end"><Enviar>Salvar custos do banner</Enviar></div>
+          </form>
+
+          <h3 className="mb-2 mt-6 text-sm font-semibold text-ink">Preços fixos (aparecem no dropdown)</h3>
+          <table className="tabela">
+            <thead><tr><th>Medida (largura x altura)</th><th className="text-right">Seu preço</th><th className="text-right">Custo</th><th className="text-right">Vezes o custo</th><th /></tr></thead>
+            <tbody>
+              {banner.precos.map((p) => {
+                const calc = precoBanner({ cfg: bc, precos: [] }, p.tamanho);
+                const custo = calc?.custo.total ?? 0;
+                return (
+                  <tr key={p.tamanho}>
+                    <td>{p.tamanho} cm</td>
+                    <td className="text-right">{brl(p.preco)}</td>
+                    <td className="text-right text-mute">{calc ? brl(custo) : "não cabe na tira"}</td>
+                    <td className="text-right text-mute">{custo ? `${(p.preco / custo).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}x` : "—"}</td>
+                    <td className="w-12 px-0 text-right">
+                      <form action={excluirBannerPreco}>
+                        <input type="hidden" name="tamanho" value={p.tamanho} />
+                        <button className="rounded p-1.5 text-mute hover:bg-vermelho/15 hover:text-vermelho" aria-label="Excluir" title="Excluir">
+                          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <FormReset action={salvarBannerPreco} className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <input name="tamanho" required placeholder="Medida (ex: 40x120)" className="campo" aria-label="Medida" />
+            <input name="preco" required inputMode="decimal" placeholder="Preço R$" className="campo" aria-label="Preço" />
+            <Enviar>Salvar preço</Enviar>
+          </FormReset>
+          <p className="mt-1.5 text-xs text-mute">Se a medida já existir, o preço é atualizado. Rode supabase/banner.sql no Supabase uma vez pra poder salvar aqui.</p>
         </section>
 
         <section className="painel p-5">
