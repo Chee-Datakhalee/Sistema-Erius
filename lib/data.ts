@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "./supabase";
 import { mesDe, somaMes, mesCurto } from "./format";
 import { LIMITES, NAO_DESPESA } from "./constants";
+import { BANNER_CFG_PADRAO, BANNER_PRECOS_PADRAO, type BannerCfg, type BannerDados, type BannerPreco } from "./banner";
 
 export type Pedido = {
   id: number; cliente: string; servico: string; descricao: string | null; quantidade: number;
@@ -180,8 +181,27 @@ export async function carregarPrecos() {
   return rows.map((r) => ({ ...r, preco: n(r.preco) }));
 }
 
+
+// Custos e preços do banner. Se o banner.sql ainda não foi rodado, usa os valores iniciais (nada quebra).
+export async function carregarBanner(): Promise<BannerDados> {
+  const s = db();
+  const [cfgRes, precosRes] = await Promise.all([
+    s.from("banner_config").select("*").eq("id", 1),
+    s.from("banner_precos").select("*"),
+  ]);
+  const cfg: BannerCfg = { ...BANNER_CFG_PADRAO };
+  const linha = !cfgRes.error ? (cfgRes.data ?? [])[0] : null;
+  if (linha) (Object.keys(cfg) as (keyof BannerCfg)[]).forEach((k) => { if (linha[k] != null) cfg[k] = n(linha[k]); });
+  let precos: BannerPreco[] = BANNER_PRECOS_PADRAO;
+  if (!precosRes.error) {
+    precos = ((precosRes.data ?? []) as { tamanho: string; preco: unknown }[]).map((r) => ({ tamanho: r.tamanho, preco: n(r.preco) }));
+  }
+  precos = [...precos].sort((a, b) => parseFloat(a.tamanho) - parseFloat(b.tamanho) || (parseFloat(a.tamanho.split(/[xX×]/)[1]) - parseFloat(b.tamanho.split(/[xX×]/)[1])));
+  return { cfg, precos };
+}
+
 export type OrcamentoItem = {
-  id: number; orcamento_id: number; tipo: "etiqueta" | "manual"; servico: string;
+  id: number; orcamento_id: number; tipo: "etiqueta" | "manual" | "banner"; servico: string;
   tamanho: string | null; quantidade: number; descricao: string | null;
   valor_unitario: number; valor_total: number; ordem: number;
 };
