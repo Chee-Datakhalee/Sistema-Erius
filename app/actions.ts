@@ -159,6 +159,36 @@ export async function salvarPreco(fd: FormData) {
   revalidatePath("/config");
 }
 
+/* ---------- Banner (custos e preços fixos) ---------- */
+export async function salvarBannerConfig(fd: FormData) {
+  const campos = ["rolo_preco", "rolo_metros", "tira_larga", "tira_larga_util", "tira_estreita", "kit_preco", "kit_qtd", "bastao_cm", "cordinha_metro", "caixa_preco", "caixa_qtd", "tinta_m2", "mao_obra", "fator"] as const;
+  const row: Record<string, number> = { id: 1 };
+  for (const c of campos) row[c] = valor(fd.get(c));
+  if (!(row.rolo_metros > 0) || !(row.kit_qtd > 0) || !(row.bastao_cm > 0) || !(row.tira_larga > 0) || !(row.tira_estreita > 0)) {
+    throw new Error("Rolo, kit, bastão e tiras precisam ser maiores que zero.");
+  }
+  row.kit_qtd = Math.round(row.kit_qtd);
+  row.caixa_qtd = Math.round(row.caixa_qtd);
+  if (!(row.caixa_qtd > 0)) throw new Error("A quantidade de caixas por pacote precisa ser maior que zero.");
+  await run(db().from("banner_config").upsert(row));
+  revalidatePath("/config");
+  revalidatePath("/orcamentos");
+}
+
+export async function salvarBannerPreco(fd: FormData) {
+  const tamanho = (txt(fd.get("tamanho")) ?? "").toLowerCase().replace(/\s/g, "").replace(/[×*]/g, "x").replace(/,/g, ".");
+  if (!/^\d+(\.\d+)?x\d+(\.\d+)?$/.test(tamanho)) throw new Error("Medida inválida. Use o formato 40x100.");
+  await run(db().from("banner_precos").upsert({ tamanho: tamanho.replace(/\./g, ","), preco: valor(fd.get("preco")) }));
+  revalidatePath("/config");
+  revalidatePath("/orcamentos");
+}
+
+export async function excluirBannerPreco(fd: FormData) {
+  await run(db().from("banner_precos").delete().eq("tamanho", String(fd.get("tamanho") ?? "")));
+  revalidatePath("/config");
+  revalidatePath("/orcamentos");
+}
+
 /* ---------- Orçamentos ---------- */
 // Envio (Correios): soma no total que o cliente paga; não aparece no PDF nem entra no faturamento
 function dadosEnvio(fd: FormData) {
@@ -171,7 +201,7 @@ export async function criarOrcamento(fd: FormData) {
   const cliente = txt(fd.get("cliente")) ?? "Sem nome";
   const itensJson = String(fd.get("itens") ?? "[]");
   const itens = JSON.parse(itensJson) as {
-    tipo: "etiqueta" | "manual"; servico: string; tamanho: string | null;
+    tipo: "etiqueta" | "manual" | "banner"; servico: string; tamanho: string | null;
     quantidade: number; descricao: string | null; valor_unitario: number; valor_total: number;
   }[];
   if (!itens.length) throw new Error("Adicione ao menos um item ao orçamento.");
@@ -341,6 +371,8 @@ export async function aprovarOrcamentoEmOS(fd: FormData) {
     const desc =
       it.tipo === "etiqueta"
         ? `Etiqueta ${it.tamanho ?? ""}${it.descricao ? ` ${it.descricao}` : ""}`.trim()
+        : it.tipo === "banner"
+        ? `Banner ${it.tamanho ?? ""} cm${it.descricao ? ` ${it.descricao}` : ""}`.trim()
         : (it.descricao || it.servico);
     return {
       servico: it.servico || "Outros",
@@ -481,7 +513,7 @@ export async function atualizarOrcamento(fd: FormData) {
   const s = db();
   const id = Number(fd.get("id"));
   const itens = JSON.parse(String(fd.get("itens") ?? "[]")) as {
-    tipo: "etiqueta" | "manual"; servico: string; tamanho: string | null;
+    tipo: "etiqueta" | "manual" | "banner"; servico: string; tamanho: string | null;
     quantidade: number; descricao: string | null; valor_unitario: number; valor_total: number;
   }[];
   if (!itens.length) throw new Error("O orçamento precisa de ao menos um item.");
