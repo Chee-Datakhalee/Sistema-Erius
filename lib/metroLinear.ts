@@ -43,11 +43,13 @@ export function calcularMetroLinear(a: number, b: number, qtd: number, preco = P
     opcoes.push({ metros: linhas * along, porLinha, linhas, across, along });
   }
   if (!opcoes.length) {
-    // Não cabe inteira na bobina: precisa de emenda. Estima pela área ocupada ÷ largura útil.
-    const metros = r3((a * b * qtd) / larguraUtil);
+    // Não cabe nos 60 cm: precisa de emenda. Cobra pelo comprimento (lado maior) × quantidade × preço do metro.
+    const along = Math.max(a, b);
+    const across = Math.min(a, b);
+    const metros = r3(along * qtd);
     return {
-      ok: true, metros, total: r2(metros * preco), porLinha: 0, linhas: 0,
-      orientacao: `NÃO cabe nos ${Math.round(larguraUtil * 100)} cm da bobina: precisa de emenda (estimado pela área, confira o valor)`,
+      ok: true, metros, total: r2(metros * preco), porLinha: 1, linhas: qtd,
+      orientacao: `largura de ${String(r3(across)).replace(".", ",")} m passa dos ${Math.round(larguraUtil * 100)} cm da bobina: precisa de emenda (cobrado pelo comprimento)`,
     };
   }
   opcoes.sort((x, y) => x.metros - y.metros);
