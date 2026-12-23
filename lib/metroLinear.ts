@@ -18,16 +18,15 @@ export type ResultadoML = {
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
-/** Lê "0,27x0,70", "0.27 x 0.70", "27x70cm" (cm vira m). Devolve [lado1, lado2] em metros ou null. */
+/** Lê "0,27x0,70", "0,80x100", "27x70cm". Cada número: acima de 3 = cm, até 3 = metros. Com "cm" ou "m" no fim vale para os dois. Devolve [lado1, lado2] em metros ou null. */
 export function lerMedidaML(txt: string): [number, number] | null {
   const t = String(txt ?? "").toLowerCase().replace(/\s/g, "").replace(/,/g, ".");
-  const m = t.match(/^(\d+(?:\.\d+)?)[x×*](\d+(?:\.\d+)?)(cm|m)?$/);
+  const m = t.match(/^(\d+(?:\.\d+)?)(cm|m)?[x×*](\d+(?:\.\d+)?)(cm|m)?$/);
   if (!m) return null;
-  let a = parseFloat(m[1]);
-  let b = parseFloat(m[2]);
-  // sem unidade: números > 3 são tratados como cm (ex: 27x70); até 3 como metros (ex: 0,27x0,70)
-  const emCm = m[3] === "cm" || (!m[3] && (a > 3 || b > 3));
-  if (emCm) { a /= 100; b /= 100; }
+  const un = m[4] || m[2] || "";
+  const conv = (n: number, u: string) => (u === "cm" ? n / 100 : u === "m" ? n : n > 3 ? n / 100 : n);
+  const a = conv(parseFloat(m[1]), m[2] || un);
+  const b = conv(parseFloat(m[3]), un);
   return a > 0 && b > 0 ? [a, b] : null;
 }
 
@@ -44,7 +43,12 @@ export function calcularMetroLinear(a: number, b: number, qtd: number, preco = P
     opcoes.push({ metros: linhas * along, porLinha, linhas, across, along });
   }
   if (!opcoes.length) {
-    return falha(`Nenhum lado cabe na largura útil de ${Math.round(larguraUtil * 100)} cm. Essa peça precisa de emenda.`);
+    // Não cabe inteira na bobina: precisa de emenda. Estima pela área ocupada ÷ largura útil.
+    const metros = r3((a * b * qtd) / larguraUtil);
+    return {
+      ok: true, metros, total: r2(metros * preco), porLinha: 0, linhas: 0,
+      orientacao: `NÃO cabe nos ${Math.round(larguraUtil * 100)} cm da bobina: precisa de emenda (estimado pela área, confira o valor)`,
+    };
   }
   opcoes.sort((x, y) => x.metros - y.metros);
   const o = opcoes[0];
